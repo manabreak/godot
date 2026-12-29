@@ -128,6 +128,11 @@ TEST_CASE("[SceneTree][Camera3D] Getters and setters") {
 		CHECK(test_camera->get_top_down_pitch() == 0.0f);
 		test_camera->set_pixels_per_unit(0.0f);
 		CHECK(test_camera->get_pixels_per_unit() > 0.0f);
+		CHECK(test_camera->is_pixel_perfect_snap());
+		test_camera->set_pixel_perfect_snap(false);
+		CHECK_FALSE(test_camera->is_pixel_perfect_snap());
+		test_camera->set_pixel_perfect_snap(true);
+		CHECK(test_camera->is_pixel_perfect_snap());
 		test_camera->set_pixel_perfect(true);
 		CHECK(test_camera->is_pixel_perfect());
 		CHECK(test_camera->get_projection() == Camera3D::ProjectionType::PROJECTION_ORTHOGONAL);
@@ -290,6 +295,21 @@ TEST_CASE("[SceneTree][Camera3D] Pixel-perfect top-down projection") {
 	CHECK(ray_center.is_equal_approx(Vector3(0, 0, -test_camera->get_near())));
 	const Vector3 ray_corner = inv_camera.xform(test_camera->project_ray_origin(Vector2(1, 0)));
 	CHECK(ray_corner.is_equal_approx(Vector3(-expected_half_width, expected_half_height, -test_camera->get_near())));
+
+	// Camera translation snapping keeps the projected world origin on integer render pixels.
+	test_camera->set_global_position(Vector3(0.0123f, 5.023f, 3.011f));
+	const Vector2 snapped_origin_px = test_camera->unproject_position(Vector3(0, 0, 0));
+	CHECK(snapped_origin_px.x == doctest::Approx(Math::round(snapped_origin_px.x)));
+	CHECK(snapped_origin_px.y == doctest::Approx(Math::round(snapped_origin_px.y)));
+	CHECK_FALSE(test_camera->get_camera_transform().origin.is_equal_approx(test_camera->get_global_transform().origin));
+	test_camera->set_global_position(test_camera->get_global_position() + Vector3(0, 0, 0.01f));
+	CHECK(test_camera->unproject_position(Vector3(0, 0, 0)).is_equal_approx(snapped_origin_px));
+	test_camera->set_global_position(test_camera->get_global_position() + Vector3(0, 0, 0.125f));
+	const Vector2 moved_origin_px = test_camera->unproject_position(Vector3(0, 0, 0));
+	// Unprojected coordinates are in full viewport pixels, so one render pixel is 3 pixels.
+	CHECK(Math::abs(moved_origin_px.y - snapped_origin_px.y) == doctest::Approx(3.0));
+	test_camera->set_pixel_perfect_snap(false);
+	CHECK(test_camera->get_camera_transform().origin.is_equal_approx(test_camera->get_global_transform().origin));
 
 	memdelete(test_camera);
 	memdelete(mock_viewport);

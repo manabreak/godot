@@ -160,7 +160,7 @@ Rect2 Camera3D::_get_effective_viewport_rect() const {
 
 void Camera3D::_validate_property(PropertyInfo &p_property) const {
 	if (Engine::get_singleton()->is_editor_hint()) {
-		if (p_property.name == "pixels_per_unit" || p_property.name == "top_down_pitch") {
+		if (p_property.name == "pixels_per_unit" || p_property.name == "top_down_pitch" || p_property.name == "pixel_perfect_snap") {
 			if (!pixel_perfect) {
 				p_property.usage = PROPERTY_USAGE_NO_EDITOR;
 			}
@@ -237,6 +237,8 @@ void Camera3D::_notification(int p_what) {
 			viewport = get_viewport();
 			ERR_FAIL_NULL(viewport);
 
+			viewport->connect(SNAME("size_changed"), callable_mp(this, &Camera3D::_on_viewport_size_changed));
+
 			bool first_camera = viewport->_camera_3d_add(this);
 			if (current || first_camera) {
 				viewport->_camera_3d_set(this);
@@ -275,6 +277,7 @@ void Camera3D::_notification(int p_what) {
 			}
 
 			if (viewport) {
+				viewport->disconnect(SNAME("size_changed"), callable_mp(this, &Camera3D::_on_viewport_size_changed));
 #ifdef TOOLS_ENABLED
 				if (Engine::get_singleton()->is_editor_hint()) {
 					viewport->disconnect(SNAME("size_changed"), callable_mp((Node3D *)this, &Camera3D::update_gizmos));
@@ -301,10 +304,40 @@ void Camera3D::_notification(int p_what) {
 	}
 }
 
+void Camera3D::_on_viewport_size_changed() {
+	if (pixel_perfect) {
+		_request_camera_update();
+	}
+}
+
 Transform3D Camera3D::_get_adjusted_camera_transform(const Transform3D &p_xform) const {
 	Transform3D tr = p_xform.orthonormalized();
 	tr.origin += tr.basis.get_column(1) * v_offset;
 	tr.origin += tr.basis.get_column(0) * h_offset;
+
+	if (pixel_perfect && pixel_perfect_snap && get_viewport() != nullptr) {
+		const Size2 pixel_size = _get_effective_viewport_size();
+		if (pixel_size.x > 0.0 && pixel_size.y > 0.0) {
+			const real_t cos_pitch = _get_top_down_cos_pitch();
+			const real_t ppu = MAX(pixels_per_unit, 0.0001);
+			const Vector3 right = tr.basis.get_column(0);
+			const Vector3 up = tr.basis.get_column(1);
+
+			// Snap the camera origin so the projected world origin lands on an integer render
+			// pixel boundary. Because the pixel-perfect projection scales camera-space X by
+			// pixels_per_unit and camera-space Y by pixels_per_unit / cos(pitch), snapping those
+			// two camera-plane axes keeps every voxel/texel edge locked to the render pixel grid.
+			const real_t screen_x = tr.origin.dot(right) * ppu;
+			const real_t screen_y = tr.origin.dot(up) * ppu / cos_pitch;
+			const real_t phase_x = pixel_size.x * 0.5;
+			const real_t phase_y = pixel_size.y * 0.5;
+			const real_t snapped_x = Math::round(screen_x - phase_x) + phase_x;
+			const real_t snapped_y = Math::round(screen_y - phase_y) + phase_y;
+			tr.origin += right * ((snapped_x - screen_x) / ppu);
+			tr.origin += up * ((snapped_y - screen_y) * cos_pitch / ppu);
+		}
+	}
+
 	return tr;
 }
 
@@ -742,12 +775,28 @@ void Camera3D::set_pixel_perfect(bool p_enable) {
 	} else {
 		_update_pixel_perfect();
 	}
+	_update_camera();
 	update_gizmos();
 	notify_property_list_changed();
 }
 
 bool Camera3D::is_pixel_perfect() const {
 	return pixel_perfect;
+}
+
+void Camera3D::set_pixel_perfect_snap(bool p_enable) {
+	if (pixel_perfect_snap == p_enable) {
+		return;
+	}
+	pixel_perfect_snap = p_enable;
+	if (pixel_perfect) {
+		_update_camera();
+		update_gizmos();
+	}
+}
+
+bool Camera3D::is_pixel_perfect_snap() const {
+	return pixel_perfect_snap;
 }
 
 void Camera3D::set_pixels_per_unit(real_t p_pixels_per_unit) {
@@ -758,6 +807,7 @@ void Camera3D::set_pixels_per_unit(real_t p_pixels_per_unit) {
 	pixels_per_unit = p_pixels_per_unit;
 	if (pixel_perfect) {
 		_update_pixel_perfect();
+		_update_camera();
 		update_gizmos();
 	}
 }
@@ -774,6 +824,7 @@ void Camera3D::set_top_down_pitch(real_t p_pitch) {
 	top_down_pitch = p_pitch;
 	if (pixel_perfect) {
 		_update_pixel_perfect();
+		_update_camera();
 		update_gizmos();
 	}
 }
@@ -845,6 +896,8 @@ void Camera3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_keep_aspect_mode"), &Camera3D::get_keep_aspect_mode);
 	ClassDB::bind_method(D_METHOD("set_pixel_perfect", "enable"), &Camera3D::set_pixel_perfect);
 	ClassDB::bind_method(D_METHOD("is_pixel_perfect"), &Camera3D::is_pixel_perfect);
+	ClassDB::bind_method(D_METHOD("set_pixel_perfect_snap", "enable"), &Camera3D::set_pixel_perfect_snap);
+	ClassDB::bind_method(D_METHOD("is_pixel_perfect_snap"), &Camera3D::is_pixel_perfect_snap);
 	ClassDB::bind_method(D_METHOD("set_pixels_per_unit", "pixels_per_unit"), &Camera3D::set_pixels_per_unit);
 	ClassDB::bind_method(D_METHOD("get_pixels_per_unit"), &Camera3D::get_pixels_per_unit);
 	ClassDB::bind_method(D_METHOD("set_top_down_pitch", "pitch"), &Camera3D::set_top_down_pitch);
@@ -865,6 +918,7 @@ void Camera3D::_bind_methods() {
 
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "keep_aspect", PROPERTY_HINT_ENUM, "Keep Width,Keep Height"), "set_keep_aspect_mode", "get_keep_aspect_mode");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "pixel_perfect"), "set_pixel_perfect", "is_pixel_perfect");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "pixel_perfect_snap"), "set_pixel_perfect_snap", "is_pixel_perfect_snap");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "pixels_per_unit", PROPERTY_HINT_RANGE, "0.001,1024,0.001,or_greater"), "set_pixels_per_unit", "get_pixels_per_unit");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "top_down_pitch", PROPERTY_HINT_RANGE, "0,89.9,0.01,degrees"), "set_top_down_pitch", "get_top_down_pitch");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "cull_mask", PROPERTY_HINT_LAYERS_3D_RENDER), "set_cull_mask", "get_cull_mask");

@@ -206,7 +206,10 @@
 		</member>
 		<member name="pixel_perfect" type="bool" setter="set_pixel_perfect" getter="is_pixel_perfect" default="false">
 			If [code]true[/code], the camera uses an orthographic top-down pixel-perfect projection based on the viewport's 3D render size. Enabling this property switches the camera to [constant PROJECTION_ORTHOGONAL]. The vertical world span is derived from the render height, [member top_down_pitch], and [member pixels_per_unit], while the horizontal projection is compensated by the cosine of the pitch so that world X and Y axes map to the same number of pixels per world unit. This matches the classic 2:1 top-down view at the default pitch of [code]26.565[/code] degrees ([code]atan(0.5)[/code]).
-			The [member size] property is ignored while pixel-perfect mode is enabled. Combine this with [member Viewport.pixel_perfect] to render the 3D scene at an integer fraction of the viewport resolution and upscale it with nearest-neighbor filtering while keeping UI and 2D rendering at full resolution.
+			The [member size] property is ignored while pixel-perfect mode is enabled. Combine this with [member Viewport.pixel_perfect] to render the 3D scene at an integer fraction of the viewport resolution and upscale it with nearest-neighbor filtering while keeping UI and 2D rendering at full resolution. Camera translation is also snapped to the render pixel grid while [member pixel_perfect_snap] is enabled.
+		</member>
+		<member name="pixel_perfect_snap" type="bool" setter="set_pixel_perfect_snap" getter="is_pixel_perfect_snap" default="true">
+			If [code]true[/code] and [member pixel_perfect] is enabled, the camera's rendered transform is snapped in camera-plane space so the projected world origin lands on integer render pixel boundaries. This prevents texture swimming and pixel wobble while the camera node itself moves continuously. Disable to allow subpixel camera movement in pixel-perfect projection mode.
 		</member>
 		<member name="pixels_per_unit" type="float" setter="set_pixels_per_unit" getter="get_pixels_per_unit" default="16.0">
 			The number of rendered pixels that one world unit maps to when [member pixel_perfect] is enabled. For example, [code]16.0[/code] makes a 16×16 pixel texture map 1:1 onto a one-unit quad.

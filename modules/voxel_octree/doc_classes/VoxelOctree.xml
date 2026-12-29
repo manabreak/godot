@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="VoxelOctree" inherits="Node3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Sparse octree of cubic voxels with per-face textures.
+	</brief_description>
+	<description>
+		VoxelOctree stores a sparse octree of uniform cubes (voxels) and renders them as an [ArrayMesh]. Each voxel belongs to a cell at a supported voxel size (1, 2, 4, 8, 16, 32 or 64) and may carry a different [Texture2D] on each of its six faces. Use [AtlasTexture] to assign a tile from a texture atlas.
+		The node provides a first-class editor dock with draw, erase and paint tools, line drawing with Shift, atlas tile selection and integrated undo/redo.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="can_set_voxel" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="coord" type="Vector3i" />
+			<param index="1" name="size" type="int" />
+			<description>
+				Returns [code]true[/code] if a voxel could be placed at the given cell without violating the octree or bounds constraints.
+			</description>
+		</method>
+		<method name="clear">
+			<return type="void" />
+			<description>
+				Removes all voxels from the octree.
+			</description>
+		</method>
+		<method name="clear_face_texture">
+			<return type="bool" />
+			<param index="0" name="coord" type="Vector3i" />
+			<param index="1" name="size" type="int" />
+			<param index="2" name="face" type="int" />
+			<description>
+				Clears the texture assigned to one face of a voxel.
+			</description>
+		</method>
+		<method name="erase_voxel">
+			<return type="bool" />
+			<param index="0" name="coord" type="Vector3i" />
+			<param index="1" name="size" type="int" />
+			<description>
+				Removes the voxel stored exactly at the given cell.
+			</description>
+		</method>
+		<method name="get_face_texture" qualifiers="const">
+			<return type="Texture2D" />
+			<param index="0" name="coord" type="Vector3i" />
+			<param index="1" name="size" type="int" />
+			<param index="2" name="face" type="int" />
+			<description>
+				Returns the texture assigned to one face of a voxel.
+			</description>
+		</method>
+		<method name="get_generated_mesh">
+			<return type="ArrayMesh" />
+			<description>
+				Returns the mesh generated from the current voxels, rebuilding it if needed.
+			</description>
+		</method>
+		<method name="get_voxel_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the number of voxels in the octree.
+			</description>
+		</method>
+		<method name="get_voxels" qualifiers="const">
+			<return type="Array" />
+			<description>
+				Returns an array of dictionaries describing every voxel, including its cell coordinates, size and face textures.
+			</description>
+		</method>
+		<method name="has_voxel" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="coord" type="Vector3i" />
+			<param index="1" name="size" type="int" />
+			<description>
+				Returns [code]true[/code] if the exact cell contains a voxel.
+			</description>
+		</method>
+		<method name="is_empty" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] when the octree has no voxels.
+			</description>
+		</method>
+		<method name="is_valid_voxel_size" qualifiers="static">
+			<return type="bool" />
+			<param index="0" name="size" type="int" />
+			<description>
+				Returns [code]true[/code] if the given voxel size is supported (1, 2, 4, 8, 16, 32 or 64).
+			</description>
+		</method>
+		<method name="raycast_local" qualifiers="const">
+			<return type="Dictionary" />
+			<param index="0" name="origin" type="Vector3" />
+			<param index="1" name="direction" type="Vector3" />
+			<description>
+				Casts a ray in node-local space and returns the nearest hit as a dictionary with [code]coord[/code], [code]size[/code], [code]position[/code], [code]normal[/code] and [code]distance[/code], or an empty dictionary on a miss.
+			</description>
+		</method>
+		<method name="rebuild_mesh">
+			<return type="void" />
+			<description>
+				Immediately rebuilds the generated mesh from the voxel data.
+			</description>
+		</method>
+		<method name="set_face_texture">
+			<return type="bool" />
+			<param index="0" name="coord" type="Vector3i" />
+			<param index="1" name="size" type="int" />
+			<param index="2" name="face" type="int" />
+			<param index="3" name="texture" type="Texture2D" />
+			<description>
+				Assigns a texture to one face of an existing voxel. Passing [code]null[/code] clears the face.
+			</description>
+		</method>
+		<method name="set_voxel">
+			<return type="bool" />
+			<param index="0" name="coord" type="Vector3i" />
+			<param index="1" name="size" type="int" />
+			<param index="2" name="texture" type="Texture2D" default="null" />
+			<description>
+				Places a voxel at the given cell. When a texture is supplied it is assigned to all six faces.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="top_face_mode" type="int" setter="set_top_face_mode" getter="get_top_face_mode" default="0" enum="TopFaceMode">
+			Controls optional pixel-art top face mapping. [constant TOP_FACE_STANDARD] renders the full top face texture. The pixel-art modes drop the middle half of the top face texture and stretch its outer quarters to compensate for vertical foreshortening under a tilted orthographic camera. [constant TOP_FACE_PIXEL_ART_AUTO] picks the X or Z strip variant from the active camera's facing direction.
+		</member>
+		<member name="voxel_size" type="int" setter="set_voxel_size" getter="get_voxel_size" default="16">
+			Voxel size used by the editor when drawing new voxels.
+		</member>
+	</members>
+	<signals>
+		<signal name="changed">
+			<description>
+				Emitted whenever voxel data or the voxel size changes.
+			</description>
+		</signal>
+	</signals>
+	<constants>
+		<constant name="FACE_POS_X" value="0" enum="Face">
+			Positive X face.
+		</constant>
+		<constant name="FACE_NEG_X" value="1" enum="Face">
+			Negative X face.
+		</constant>
+		<constant name="FACE_POS_Y" value="2" enum="Face">
+			Positive Y face.
+		</constant>
+		<constant name="FACE_NEG_Y" value="3" enum="Face">
+			Negative Y face.
+		</constant>
+		<constant name="FACE_POS_Z" value="4" enum="Face">
+			Positive Z face.
+		</constant>
+		<constant name="FACE_NEG_Z" value="5" enum="Face">
+			Negative Z face.
+		</constant>
+		<constant name="FACE_COUNT" value="6" enum="Face">
+			Number of voxel faces.
+		</constant>
+		<constant name="TOP_FACE_STANDARD" value="0" enum="TopFaceMode">
+			Use the full top face texture (default).
+		</constant>
+		<constant name="TOP_FACE_PIXEL_ART_AUTO" value="1" enum="TopFaceMode">
+			Use pixel-art top face strips and select the X/Z variant from the active camera direction.
+		</constant>
+		<constant name="TOP_FACE_PIXEL_ART_ALONG_X" value="2" enum="TopFaceMode">
+			Use pixel-art top face strips that drop the middle U half and stretch the outer U quarters.
+		</constant>
+		<constant name="TOP_FACE_PIXEL_ART_ALONG_Z" value="3" enum="TopFaceMode">
+			Use pixel-art top face strips that drop the middle V half and stretch the outer V quarters.
+		</constant>
+	</constants>
+</class>

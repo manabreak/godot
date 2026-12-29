@@ -5134,6 +5134,9 @@ void Viewport::set_pixel_perfect(bool p_enable) {
 
 	pixel_perfect = p_enable;
 	RS::get_singleton()->viewport_set_pixel_perfect(viewport, pixel_perfect, pixel_perfect_scale);
+	if (camera_3d) {
+		camera_3d->_request_camera_update();
+	}
 }
 
 bool Viewport::is_pixel_perfect() const {
@@ -5150,6 +5153,9 @@ void Viewport::set_pixel_perfect_scale(int p_scale) {
 
 	pixel_perfect_scale = p_scale;
 	RS::get_singleton()->viewport_set_pixel_perfect(viewport, pixel_perfect, pixel_perfect_scale);
+	if (camera_3d) {
+		camera_3d->_request_camera_update();
+	}
 }
 
 int Viewport::get_pixel_perfect_scale() const {

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="VoxelOctreeEditorPlugin" inherits="EditorPlugin" api_type="editor" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Editor plugin for editing [VoxelOctree] nodes.
+	</brief_description>
+	<description>
+		Provides the Voxel Octree dock with draw, erase and paint tools, line drawing, texture and atlas tile selection, viewport previews and undo/redo integration.
+	</description>
+	<tutorials>
+	</tutorials>
+</class>

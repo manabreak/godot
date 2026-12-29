@@ -76,6 +76,7 @@ private:
 	KeepAspect keep_aspect = KEEP_HEIGHT;
 
 	bool pixel_perfect = false;
+	bool pixel_perfect_snap = true;
 	real_t pixels_per_unit = 16.0;
 	real_t top_down_pitch = 26.56505117707799; // Degrees; atan(0.5), the classic 2:1 top-down tilt.
 
@@ -137,6 +138,7 @@ protected:
 	real_t _get_top_down_cos_pitch() const;
 	Size2 _get_effective_viewport_size() const;
 	Rect2 _get_effective_viewport_rect() const;
+	void _on_viewport_size_changed();
 
 public:
 	enum {
@@ -206,6 +208,8 @@ public:
 
 	void set_pixel_perfect(bool p_enable);
 	bool is_pixel_perfect() const;
+	void set_pixel_perfect_snap(bool p_enable);
+	bool is_pixel_perfect_snap() const;
 
 	void set_pixels_per_unit(real_t p_pixels_per_unit);
 	real_t get_pixels_per_unit() const;
