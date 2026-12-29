@@ -3047,6 +3047,14 @@ void RasterizerSceneGLES3::_render_post_processing(const RenderDataGLES3 *p_rend
 	Size2i target_size = rb->get_target_size();
 	uint32_t view_count = rb->get_view_count();
 
+	Rect2i pixel_perfect_rect;
+	if (rb->pixel_perfect && internal_size.x > 0 && internal_size.y > 0) {
+		int scale = MAX(1, MIN(target_size.x / internal_size.x, target_size.y / internal_size.y));
+		Size2i present_size = (internal_size * scale).min(target_size);
+		Point2i offset((target_size.x - present_size.x) / 2, (target_size.y - present_size.y) / 2);
+		pixel_perfect_rect = Rect2i(offset, present_size);
+	}
+
 	// bool msaa2d_needs_resolve = texture_storage->render_target_get_msaa(render_target) != RSE::VIEWPORT_MSAA_DISABLED && !GLES3::Config::get_singleton()->rt_msaa_supported;
 	bool msaa3d_needs_resolve = rb->get_msaa_needs_resolve();
 	GLuint fbo_msaa_3d = rb->get_msaa3d_fbo();
@@ -3160,12 +3168,13 @@ void RasterizerSceneGLES3::_render_post_processing(const RenderDataGLES3 *p_rend
 			post_effects->post_copy(fbo_rt, target_size, color,
 					depth_buffer, ssao_enabled, ssao_quality, ssao_strength, ssao_radius,
 					internal_size, p_render_data->luminance_multiplier, glow_buffers, glow_intensity,
-					srgb_white, 0, false, bcs_spec_constants, p_render_data->render_buffers->scaling_3d_mode != RSE::VIEWPORT_SCALING_3D_MODE_NEAREST);
+					srgb_white, 0, false, bcs_spec_constants, p_render_data->render_buffers->scaling_3d_mode != RSE::VIEWPORT_SCALING_3D_MODE_NEAREST, pixel_perfect_rect);
 
 			// Copy depth buffer
 			glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo_int);
 			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo_rt);
-			glBlitFramebuffer(0, 0, internal_size.x, internal_size.y, 0, 0, target_size.x, target_size.y, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+			const Rect2i depth_dest = pixel_perfect_rect.size.x > 0 ? pixel_perfect_rect : Rect2i(Point2i(), target_size);
+			glBlitFramebuffer(0, 0, internal_size.x, internal_size.y, depth_dest.position.x, depth_dest.position.y, depth_dest.position.x + depth_dest.size.x, depth_dest.position.y + depth_dest.size.y, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
 		}
 
 		glBindFramebuffer(GL_FRAMEBUFFER, fbo_rt);
@@ -3234,7 +3243,7 @@ void RasterizerSceneGLES3::_render_post_processing(const RenderDataGLES3 *p_rend
 				post_effects->post_copy(fbos[2], target_size, source_color,
 						read_depth, ssao_enabled, ssao_quality, ssao_strength, ssao_radius,
 						internal_size, p_render_data->luminance_multiplier, glow_buffers, glow_intensity,
-						srgb_white, v, true, bcs_spec_constants, p_render_data->render_buffers->scaling_3d_mode != RSE::VIEWPORT_SCALING_3D_MODE_NEAREST);
+						srgb_white, v, true, bcs_spec_constants, p_render_data->render_buffers->scaling_3d_mode != RSE::VIEWPORT_SCALING_3D_MODE_NEAREST, pixel_perfect_rect);
 			}
 
 			// Copy depth
@@ -3243,11 +3252,12 @@ void RasterizerSceneGLES3::_render_post_processing(const RenderDataGLES3 *p_rend
 			glBindFramebuffer(GL_READ_FRAMEBUFFER, fbos[0]);
 			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbos[1]);
 
+			const Rect2i depth_dest = pixel_perfect_rect.size.x > 0 ? pixel_perfect_rect : Rect2i(Point2i(), target_size);
 			for (uint32_t v = 0; v < view_count; v++) {
 				glFramebufferTextureLayer(GL_READ_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, read_depth, 0, v);
 				glFramebufferTextureLayer(GL_DRAW_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, write_depth, 0, v);
 
-				glBlitFramebuffer(0, 0, internal_size.x, internal_size.y, 0, 0, target_size.x, target_size.y, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+				glBlitFramebuffer(0, 0, internal_size.x, internal_size.y, depth_dest.position.x, depth_dest.position.y, depth_dest.position.x + depth_dest.size.x, depth_dest.position.y + depth_dest.size.y, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
 			}
 		}
 

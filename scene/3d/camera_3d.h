@@ -75,6 +75,10 @@ private:
 	real_t h_offset = 0.0;
 	KeepAspect keep_aspect = KEEP_HEIGHT;
 
+	bool pixel_perfect = false;
+	real_t pixels_per_unit = 16.0;
+	real_t top_down_pitch = 26.56505117707799; // Degrees; atan(0.5), the classic 2:1 top-down tilt.
+
 	RID camera;
 	RID scenario_id;
 
@@ -129,6 +133,10 @@ protected:
 	static void _bind_methods();
 
 	Projection _get_camera_projection(real_t p_near) const;
+	void _update_pixel_perfect();
+	real_t _get_top_down_cos_pitch() const;
+	Size2 _get_effective_viewport_size() const;
+	Rect2 _get_effective_viewport_rect() const;
 
 public:
 	enum {
@@ -195,6 +203,15 @@ public:
 
 	void set_keep_aspect_mode(KeepAspect p_aspect);
 	KeepAspect get_keep_aspect_mode() const;
+
+	void set_pixel_perfect(bool p_enable);
+	bool is_pixel_perfect() const;
+
+	void set_pixels_per_unit(real_t p_pixels_per_unit);
+	real_t get_pixels_per_unit() const;
+
+	void set_top_down_pitch(real_t p_pitch);
+	real_t get_top_down_pitch() const;
 
 	void set_v_offset(real_t p_offset);
 	real_t get_v_offset() const;

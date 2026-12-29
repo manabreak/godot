@@ -172,6 +172,16 @@
 				Sets camera to use orthogonal projection, also known as orthographic projection. Objects remain the same size on the screen no matter how far away they are.
 			</description>
 		</method>
+		<method name="camera_set_pixel_perfect_orthogonal">
+			<return type="void" />
+			<param index="0" name="camera" type="RID" />
+			<param index="1" name="enable" type="bool" />
+			<param index="2" name="pixels_per_unit" type="float" />
+			<param index="3" name="top_down_pitch" type="float" />
+			<description>
+				Enables or disables pixel-perfect top-down orthographic projection on the camera. [param pixels_per_unit] is the number of render pixels per world unit and [param top_down_pitch] is the downward pitch in radians used to compensate horizontal foreshortening.
+			</description>
+		</method>
 		<method name="camera_set_perspective">
 			<return type="void" />
 			<param index="0" name="camera" type="RID" />
@@ -4421,6 +4431,15 @@
 			<param index="1" name="enabled" type="bool" />
 			<description>
 				If [code]true[/code], render the contents of the viewport directly to screen. This allows a low-level optimization where you can skip drawing a viewport to the root viewport. While this optimization can result in a significant increase in speed (especially on older devices), it comes at a cost of usability. When this is enabled, you cannot read from the viewport or from the screen_texture. You also lose the benefit of certain window settings, such as the various stretch modes. Another consequence to be aware of is that in 2D the rendering happens in window coordinates, so if you have a viewport that is double the size of the window, and you set this, then only the portion that fits within the window will be drawn, no automatic scaling is possible, even if your game scene is significantly larger than the window size.
+			</description>
+		</method>
+		<method name="viewport_set_pixel_perfect">
+			<return type="void" />
+			<param index="0" name="viewport" type="RID" />
+			<param index="1" name="enable" type="bool" />
+			<param index="2" name="scale" type="int" />
+			<description>
+				Enables or disables pixel-perfect 3D rendering on the viewport. When enabled, the 3D buffer renders at [code]viewport_size / scale[/code] and is nearest-neighbor upscaled with an exact integer scale centered in the viewport.
 			</description>
 		</method>
 		<method name="viewport_set_scaling_3d_mode">

@@ -204,11 +204,21 @@
 		<member name="near" type="float" setter="set_near" getter="get_near" default="0.05">
 			The distance to the near culling boundary for this camera relative to its local Z axis. Lower values allow the camera to see objects more up close to its origin, at the cost of lower precision across the [i]entire[/i] range. Values lower than the default can lead to increased Z-fighting.
 		</member>
+		<member name="pixel_perfect" type="bool" setter="set_pixel_perfect" getter="is_pixel_perfect" default="false">
+			If [code]true[/code], the camera uses an orthographic top-down pixel-perfect projection based on the viewport's 3D render size. Enabling this property switches the camera to [constant PROJECTION_ORTHOGONAL]. The vertical world span is derived from the render height, [member top_down_pitch], and [member pixels_per_unit], while the horizontal projection is compensated by the cosine of the pitch so that world X and Y axes map to the same number of pixels per world unit. This matches the classic 2:1 top-down view at the default pitch of [code]26.565[/code] degrees ([code]atan(0.5)[/code]).
+			The [member size] property is ignored while pixel-perfect mode is enabled. Combine this with [member Viewport.pixel_perfect] to render the 3D scene at an integer fraction of the viewport resolution and upscale it with nearest-neighbor filtering while keeping UI and 2D rendering at full resolution.
+		</member>
+		<member name="pixels_per_unit" type="float" setter="set_pixels_per_unit" getter="get_pixels_per_unit" default="16.0">
+			The number of rendered pixels that one world unit maps to when [member pixel_perfect] is enabled. For example, [code]16.0[/code] makes a 16×16 pixel texture map 1:1 onto a one-unit quad.
+		</member>
 		<member name="projection" type="int" setter="set_projection" getter="get_projection" enum="Camera3D.ProjectionType" default="0">
 			The camera's projection mode. In [constant PROJECTION_PERSPECTIVE] mode, objects' Z distance from the camera's local space scales their perceived size.
 		</member>
 		<member name="size" type="float" setter="set_size" getter="get_size" default="1.0">
 			The camera's size in meters measured as the diameter of the width or height, depending on [member keep_aspect]. Only applicable in orthogonal and frustum modes.
+		</member>
+		<member name="top_down_pitch" type="float" setter="set_top_down_pitch" getter="get_top_down_pitch" default="26.565051">
+			The assumed downward pitch of the top-down camera in degrees, used to compensate perspective foreshortening when [member pixel_perfect] is enabled. The default value is [code]atan(0.5)[/code] in degrees, producing a 2:1 top-down projection. The camera node's own rotation is not modified by this property; orient the camera downward by the same pitch to match the projection.
 		</member>
 		<member name="v_offset" type="float" setter="set_v_offset" getter="get_v_offset" default="0.0">
 			The vertical (Y) offset of the camera viewport.

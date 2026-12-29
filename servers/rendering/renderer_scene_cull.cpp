@@ -178,6 +178,19 @@ void RendererSceneCull::camera_set_use_vertical_aspect(RID p_camera, bool p_enab
 	camera->vaspect = p_enable;
 }
 
+void RendererSceneCull::camera_set_pixel_perfect_orthogonal(RID p_camera, bool p_enable, float p_pixels_per_unit, float p_top_down_pitch) {
+	Camera *camera = camera_owner.get_or_null(p_camera);
+	ERR_FAIL_NULL(camera);
+	camera->pixel_perfect = p_enable;
+	camera->pixel_perfect_pixels_per_unit = MAX(p_pixels_per_unit, 0.0001f);
+	camera->pixel_perfect_cos_pitch = Math::abs(Math::cos(p_top_down_pitch));
+	if (p_enable) {
+		camera->type = Camera::ORTHOGONAL;
+	}
+	camera->offsets.clear();
+	camera->projections.clear();
+}
+
 bool RendererSceneCull::is_camera(RID p_camera) const {
 	return camera_owner.owns(p_camera);
 }
@@ -2750,12 +2763,21 @@ void RendererSceneCull::render_camera(const Ref<RenderSceneBuffers> &p_render_bu
 	switch (camera->type) {
 		case Camera::ORTHOGONAL: {
 			Projection projection;
+			float aspect = p_viewport_size.width / (float)p_viewport_size.height;
+			float ortho_size = camera->size;
+			bool vertical_aspect = camera->vaspect;
+			if (camera->pixel_perfect) {
+				const float cos_pitch = MAX(camera->pixel_perfect_cos_pitch, 0.0001f);
+				aspect /= cos_pitch;
+				ortho_size = p_viewport_size.height * cos_pitch / camera->pixel_perfect_pixels_per_unit;
+				vertical_aspect = false;
+			}
 			projection.set_orthogonal(
-					camera->size,
-					p_viewport_size.width / (float)p_viewport_size.height,
+					ortho_size,
+					aspect,
 					camera->znear,
 					camera->zfar,
-					camera->vaspect);
+					vertical_aspect);
 			is_orthogonal = true;
 
 			camera->offsets.resize(1);

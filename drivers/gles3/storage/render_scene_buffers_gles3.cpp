@@ -130,6 +130,7 @@ void RenderSceneBuffersGLES3::configure(const RenderSceneBuffersConfiguration *p
 	internal_size = p_config->get_internal_size();
 	target_size = p_config->get_target_size();
 	scaling_3d_mode = p_config->get_scaling_3d_mode();
+	pixel_perfect = p_config->get_pixel_perfect();
 	//fsr_sharpness = p_config->get_fsr_sharpness();
 	//texture_mipmap_bias = p_config->get_texture_mipmap_bias();
 	//anisotropic_filtering_level = p_config->get_anisotropic_filtering_level();

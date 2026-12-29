@@ -21,6 +21,9 @@
 		<member name="msaa_3d" type="int" setter="set_msaa_3d" getter="get_msaa_3d" enum="RenderingServer.ViewportMSAA" default="0">
 			The MSAA mode we're using for 3D rendering.
 		</member>
+		<member name="pixel_perfect" type="bool" setter="set_pixel_perfect" getter="get_pixel_perfect" default="false">
+			If [code]true[/code], the 3D buffer is upscaled using an exact integer nearest-neighbor scale and centered inside the target, leaving bars for any remainder.
+		</member>
 		<member name="render_target" type="RID" setter="set_render_target" getter="get_render_target" default="RID()">
 			The render target associated with these buffer.
 		</member>

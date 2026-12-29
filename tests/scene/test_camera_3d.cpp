@@ -116,6 +116,26 @@ TEST_CASE("[SceneTree][Camera3D] Getters and setters") {
 		CHECK(test_camera->get_size() == size);
 	}
 
+	SUBCASE("Pixel-perfect top-down properties") {
+		CHECK_FALSE(test_camera->is_pixel_perfect());
+		CHECK(test_camera->get_pixels_per_unit() == doctest::Approx(16.0));
+		CHECK(test_camera->get_top_down_pitch() == doctest::Approx(26.565051177));
+		test_camera->set_pixels_per_unit(32.0f);
+		CHECK(test_camera->get_pixels_per_unit() == 32.0f);
+		test_camera->set_top_down_pitch(30.0f);
+		CHECK(test_camera->get_top_down_pitch() == 30.0f);
+		test_camera->set_top_down_pitch(-5.0f);
+		CHECK(test_camera->get_top_down_pitch() == 0.0f);
+		test_camera->set_pixels_per_unit(0.0f);
+		CHECK(test_camera->get_pixels_per_unit() > 0.0f);
+		test_camera->set_pixel_perfect(true);
+		CHECK(test_camera->is_pixel_perfect());
+		CHECK(test_camera->get_projection() == Camera3D::ProjectionType::PROJECTION_ORTHOGONAL);
+		test_camera->set_projection(Camera3D::ProjectionType::PROJECTION_PERSPECTIVE);
+		CHECK_FALSE(test_camera->is_pixel_perfect());
+		test_camera->set_pixel_perfect(false);
+	}
+
 	SUBCASE("Doppler tracking") {
 		test_camera->set_doppler_tracking(Camera3D::DopplerTracking::DOPPLER_TRACKING_IDLE_STEP);
 		CHECK(test_camera->get_doppler_tracking() == Camera3D::DopplerTracking::DOPPLER_TRACKING_IDLE_STEP);
@@ -210,6 +230,66 @@ TEST_CASE("[SceneTree][Camera3D] Position queries") {
 			CHECK_FALSE(test_camera->is_position_in_frustum(Vector3(0, 0, -0.5f)));
 		}
 	}
+
+	memdelete(test_camera);
+	memdelete(mock_viewport);
+}
+
+TEST_CASE("[SceneTree][Camera3D] Pixel-perfect top-down projection") {
+	Camera3D *test_camera = memnew(Camera3D);
+	SubViewport *mock_viewport = memnew(SubViewport);
+	// 1280x720 with scale 3 renders 3D at 426x240, like a low-resolution game framebuffer.
+	mock_viewport->set_size(Vector2i(1280, 720));
+	SceneTree::get_singleton()->get_root()->add_child(mock_viewport);
+	mock_viewport->add_child(test_camera);
+	test_camera->set_global_position(Vector3(0, 5, 3));
+	// Match the default top-down pitch: look down by atan(0.5) radians.
+	test_camera->set_global_rotation(Vector3(-Math::atan(0.5f), 0, 0));
+
+	CHECK_FALSE(mock_viewport->is_pixel_perfect());
+	CHECK(mock_viewport->get_pixel_perfect_scale() == 3);
+	mock_viewport->set_pixel_perfect(true);
+	CHECK(mock_viewport->is_pixel_perfect());
+	CHECK(mock_viewport->get_3d_render_size() == Vector2i(426, 240));
+	CHECK(mock_viewport->get_3d_render_rect() == Rect2(1, 0, 1278, 720));
+
+	mock_viewport->set_pixel_perfect_scale(2);
+	CHECK(mock_viewport->get_3d_render_size() == Vector2i(640, 360));
+	CHECK(mock_viewport->get_3d_render_rect() == Rect2(0, 0, 1280, 720));
+
+	mock_viewport->set_pixel_perfect_scale(3);
+	test_camera->set_pixel_perfect(true);
+	CHECK(test_camera->get_projection() == Camera3D::ProjectionType::PROJECTION_ORTHOGONAL);
+	// Default pixels_per_unit=16 and pitch=atan(0.5).
+	const real_t cos_pitch = Math::cos(Math::atan(0.5f));
+	const real_t render_height = 240.0;
+	const real_t expected_half_height = render_height * cos_pitch / 16.0 * 0.5;
+	const real_t expected_half_width = 426.0 / 16.0 * 0.5;
+
+	Projection projection = test_camera->get_camera_projection();
+	const Vector2 half_extents = projection.get_viewport_half_extents();
+	CHECK(half_extents.x == doctest::Approx(expected_half_width));
+	CHECK(half_extents.y == doctest::Approx(expected_half_height));
+
+	// One world unit along X and Y maps to 16 low-resolution pixels (48 pixels at 3x scale).
+	const Vector3 origin_world = test_camera->get_global_position();
+	const Vector2 origin_px = test_camera->unproject_position(origin_world);
+	const Vector2 one_unit_x_px = test_camera->unproject_position(origin_world + Vector3(1, 0, 0));
+	const Vector2 one_unit_y_px = test_camera->unproject_position(origin_world + Vector3(0, 1, 0));
+	CHECK((one_unit_x_px.x - origin_px.x) / 3.0 == doctest::Approx(16.0).epsilon(0.001));
+	CHECK((origin_px.y - one_unit_y_px.y) / 3.0 == doctest::Approx(16.0).epsilon(0.001));
+
+	// project_position is the inverse of unproject_position inside the centered 3D rect.
+	const Vector3 projected = test_camera->project_position(one_unit_x_px, test_camera->get_near());
+	const Vector3 expected_local_point(1, 0, -test_camera->get_near());
+	CHECK(projected.is_equal_approx(test_camera->get_camera_transform().xform(expected_local_point)));
+
+	// Ray origin also follows the centered render rect and top-down horizontal compensation.
+	const Transform3D inv_camera = test_camera->get_camera_transform().affine_inverse();
+	const Vector3 ray_center = inv_camera.xform(test_camera->project_ray_origin(Vector2(640, 360)));
+	CHECK(ray_center.is_equal_approx(Vector3(0, 0, -test_camera->get_near())));
+	const Vector3 ray_corner = inv_camera.xform(test_camera->project_ray_origin(Vector2(1, 0)));
+	CHECK(ray_corner.is_equal_approx(Vector3(-expected_half_width, expected_half_height, -test_camera->get_near())));
 
 	memdelete(test_camera);
 	memdelete(mock_viewport);

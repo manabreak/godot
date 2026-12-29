@@ -85,6 +85,9 @@ public:
 		Vector2 offset;
 		uint32_t visible_layers;
 		bool vaspect;
+		bool pixel_perfect = false;
+		float pixel_perfect_pixels_per_unit = 16.0f;
+		float pixel_perfect_cos_pitch = 1.0f;
 		RID env;
 		RID attributes;
 		RID compositor;
@@ -120,6 +123,7 @@ public:
 	virtual void camera_set_camera_attributes(RID p_camera, RID p_attributes);
 	virtual void camera_set_compositor(RID p_camera, RID p_compositor);
 	virtual void camera_set_use_vertical_aspect(RID p_camera, bool p_enable);
+	virtual void camera_set_pixel_perfect_orthogonal(RID p_camera, bool p_enable, float p_pixels_per_unit, float p_top_down_pitch);
 	virtual bool is_camera(RID p_camera) const;
 #ifndef XR_DISABLED
 	virtual bool is_xr_camera(RID p_camera) const;

@@ -127,11 +127,45 @@ void Camera3D::_update_camera_mode() {
 			set_frustum(size, frustum_offset, _near, _far);
 		} break;
 	}
+	_update_pixel_perfect();
 	fti_notify_node_changed(false);
+}
+
+void Camera3D::_update_pixel_perfect() {
+	if (camera.is_valid()) {
+		RenderingServer::get_singleton()->camera_set_pixel_perfect_orthogonal(camera, pixel_perfect, pixels_per_unit, Math::deg_to_rad(top_down_pitch));
+	}
+}
+
+real_t Camera3D::_get_top_down_cos_pitch() const {
+	return MAX(Math::abs(Math::cos(Math::deg_to_rad(top_down_pitch))), 0.0001);
+}
+
+Size2 Camera3D::_get_effective_viewport_size() const {
+	if (pixel_perfect && get_viewport()) {
+		Size2i render_size = get_viewport()->get_3d_render_size();
+		if (render_size.x > 0 && render_size.y > 0) {
+			return Size2(render_size);
+		}
+	}
+	return get_viewport()->get_visible_rect().size;
+}
+
+Rect2 Camera3D::_get_effective_viewport_rect() const {
+	if (pixel_perfect && get_viewport()) {
+		return get_viewport()->get_3d_render_rect();
+	}
+	return Rect2(Point2(), get_viewport()->get_visible_rect().size);
 }
 
 void Camera3D::_validate_property(PropertyInfo &p_property) const {
 	if (Engine::get_singleton()->is_editor_hint()) {
+		if (p_property.name == "pixels_per_unit" || p_property.name == "top_down_pitch") {
+			if (!pixel_perfect) {
+				p_property.usage = PROPERTY_USAGE_NO_EDITOR;
+			}
+			return;
+		}
 		if (p_property.name == "fov") {
 			if (mode != PROJECTION_PERSPECTIVE) {
 				p_property.usage = PROPERTY_USAGE_NO_EDITOR;
@@ -286,6 +320,19 @@ Projection Camera3D::_get_camera_projection(real_t p_near) const {
 	Size2 viewport_size = get_viewport()->get_visible_rect().size;
 	Projection cm;
 
+	if (pixel_perfect) {
+		Size2 pixel_size = _get_effective_viewport_size();
+		if (pixel_size.x <= 0.0 || pixel_size.y <= 0.0) {
+			pixel_size = Size2(1.0, 1.0);
+		}
+		const real_t cos_pitch = _get_top_down_cos_pitch();
+		const real_t ppu = MAX(pixels_per_unit, 0.0001);
+		const real_t ortho_height = pixel_size.y * cos_pitch / ppu;
+		const real_t aspect = (pixel_size.x / cos_pitch) / pixel_size.y;
+		cm.set_orthogonal(ortho_height, aspect, p_near, _far, false);
+		return cm;
+	}
+
 	switch (mode) {
 		case PROJECTION_PERSPECTIVE: {
 			cm.set_perspective(fov, viewport_size.aspect(), p_near, _far, keep_aspect == KEEP_WIDTH);
@@ -307,7 +354,7 @@ Projection Camera3D::get_camera_projection() const {
 }
 
 void Camera3D::set_perspective(real_t p_fovy_degrees, real_t p_z_near, real_t p_z_far) {
-	if (!force_change && fov == p_fovy_degrees && p_z_near == _near && p_z_far == _far && mode == PROJECTION_PERSPECTIVE) {
+	if (!force_change && fov == p_fovy_degrees && p_z_near == _near && p_z_far == _far && mode == PROJECTION_PERSPECTIVE && !pixel_perfect) {
 		return;
 	}
 
@@ -315,8 +362,10 @@ void Camera3D::set_perspective(real_t p_fovy_degrees, real_t p_z_near, real_t p_
 	_near = p_z_near;
 	_far = p_z_far;
 	mode = PROJECTION_PERSPECTIVE;
+	pixel_perfect = false;
 
 	RenderingServer::get_singleton()->camera_set_perspective(camera, fov, _near, _far);
+	_update_pixel_perfect();
 	update_gizmos();
 	force_change = false;
 }
@@ -338,7 +387,7 @@ void Camera3D::set_orthogonal(real_t p_size, real_t p_z_near, real_t p_z_far) {
 }
 
 void Camera3D::set_frustum(real_t p_size, Vector2 p_offset, real_t p_z_near, real_t p_z_far) {
-	if (!force_change && size == p_size && frustum_offset == p_offset && p_z_near == _near && p_z_far == _far && mode == PROJECTION_FRUSTUM) {
+	if (!force_change && size == p_size && frustum_offset == p_offset && p_z_near == _near && p_z_far == _far && mode == PROJECTION_FRUSTUM && !pixel_perfect) {
 		return;
 	}
 
@@ -348,15 +397,20 @@ void Camera3D::set_frustum(real_t p_size, Vector2 p_offset, real_t p_z_near, rea
 	_near = p_z_near;
 	_far = p_z_far;
 	mode = PROJECTION_FRUSTUM;
+	pixel_perfect = false;
 	force_change = false;
 
 	RenderingServer::get_singleton()->camera_set_frustum(camera, size, frustum_offset, _near, _far);
+	_update_pixel_perfect();
 	update_gizmos();
 }
 
 void Camera3D::set_projection(ProjectionType p_mode) {
 	if (p_mode == PROJECTION_PERSPECTIVE || p_mode == PROJECTION_ORTHOGONAL || p_mode == PROJECTION_FRUSTUM) {
 		mode = p_mode;
+		if (pixel_perfect && mode != PROJECTION_ORTHOGONAL) {
+			pixel_perfect = false;
+		}
 		_update_camera_mode();
 		notify_property_list_changed();
 	}
@@ -438,19 +492,20 @@ Vector3 Camera3D::project_ray_origin(const Point2 &p_pos) const {
 	ERR_FAIL_COND_V(viewport_size.y == 0, Vector3());
 
 	if (mode == PROJECTION_ORTHOGONAL) {
-		Vector2 pos = cpos / viewport_size;
-		real_t vsize, hsize;
-		if (keep_aspect == KEEP_WIDTH) {
-			vsize = size / viewport_size.aspect();
-			hsize = size;
+		Vector2 pos;
+		if (pixel_perfect) {
+			const Rect2 render_rect = _get_effective_viewport_rect();
+			pos = (cpos - render_rect.position) / render_rect.size;
 		} else {
-			hsize = size * viewport_size.aspect();
-			vsize = size;
+			pos = cpos / viewport_size;
 		}
 
+		Projection cm = _get_camera_projection(_near);
+		const Vector2 half_extents = cm.get_viewport_half_extents();
+
 		Vector3 ray;
-		ray.x = pos.x * (hsize)-hsize / 2;
-		ray.y = (1.0 - pos.y) * (vsize)-vsize / 2;
+		ray.x = (pos.x * 2.0 - 1.0) * half_extents.x;
+		ray.y = (1.0 - pos.y * 2.0) * half_extents.y;
 		ray.z = -_near;
 		ray = get_camera_transform().xform(ray);
 		return ray;
@@ -487,6 +542,10 @@ bool Camera3D::safe_unproject_position(const Vector3 &p_pos, Point2 &r_result) c
 	ERR_FAIL_COND_V_MSG(!is_inside_tree(), false, "Camera is not inside scene.");
 
 	Size2 viewport_size = get_viewport()->get_visible_rect().size;
+	Rect2 target_rect(Point2(), viewport_size);
+	if (pixel_perfect) {
+		target_rect = _get_effective_viewport_rect();
+	}
 
 	Projection cm = _get_camera_projection(_near);
 
@@ -513,7 +572,7 @@ bool Camera3D::safe_unproject_position(const Vector3 &p_pos, Point2 &r_result) c
 	// Here we return false and let the calling routine handle this error condition.
 	if (Math::abs(p.d) < CMP_EPSILON) {
 		// Establish the viewport center as our baseline
-		Point2 center = viewport_size * 0.5f;
+		Point2 center = target_rect.position + target_rect.size * 0.5f;
 		r_result = center;
 
 		// The viewport size here is irrelevant, we just want a high number
@@ -539,8 +598,8 @@ bool Camera3D::safe_unproject_position(const Vector3 &p_pos, Point2 &r_result) c
 	}
 	p.normal /= p.d;
 
-	r_result.x = (p.normal.x * 0.5 + 0.5) * viewport_size.x;
-	r_result.y = (-p.normal.y * 0.5 + 0.5) * viewport_size.y;
+	r_result.x = target_rect.position.x + (p.normal.x * 0.5 + 0.5) * target_rect.size.x;
+	r_result.y = target_rect.position.y + (-p.normal.y * 0.5 + 0.5) * target_rect.size.y;
 
 	return true;
 }
@@ -569,6 +628,10 @@ Vector3 Camera3D::project_position(const Point2 &p_point, real_t p_z_depth) cons
 		return get_global_transform().origin;
 	}
 	Size2 viewport_size = get_viewport()->get_visible_rect().size;
+	Rect2 target_rect(Point2(), viewport_size);
+	if (pixel_perfect) {
+		target_rect = _get_effective_viewport_rect();
+	}
 
 	Projection cm = _get_camera_projection(_near);
 
@@ -577,9 +640,10 @@ Vector3 Camera3D::project_position(const Point2 &p_point, real_t p_z_depth) cons
 	z_slice.intersect_3(cm.get_projection_plane(Projection::Planes::PLANE_RIGHT), cm.get_projection_plane(Projection::Planes::PLANE_TOP), &res);
 	Vector2 vp_he(res.x, res.y);
 
+	const Vector2 normalized = (p_point - target_rect.position) / target_rect.size;
 	Vector2 point;
-	point.x = (p_point.x / viewport_size.x) * 2.0 - 1.0;
-	point.y = (1.0 - (p_point.y / viewport_size.y)) * 2.0 - 1.0;
+	point.x = normalized.x * 2.0 - 1.0;
+	point.y = (1.0 - normalized.y) * 2.0 - 1.0;
 	point *= vp_he;
 
 	Vector3 p(point.x, point.y, -p_z_depth);
@@ -666,6 +730,58 @@ Camera3D::KeepAspect Camera3D::get_keep_aspect_mode() const {
 	return keep_aspect;
 }
 
+void Camera3D::set_pixel_perfect(bool p_enable) {
+	if (pixel_perfect == p_enable) {
+		return;
+	}
+
+	pixel_perfect = p_enable;
+	if (pixel_perfect) {
+		mode = PROJECTION_ORTHOGONAL;
+		_update_camera_mode();
+	} else {
+		_update_pixel_perfect();
+	}
+	update_gizmos();
+	notify_property_list_changed();
+}
+
+bool Camera3D::is_pixel_perfect() const {
+	return pixel_perfect;
+}
+
+void Camera3D::set_pixels_per_unit(real_t p_pixels_per_unit) {
+	p_pixels_per_unit = MAX(p_pixels_per_unit, 0.0001);
+	if (pixels_per_unit == p_pixels_per_unit) {
+		return;
+	}
+	pixels_per_unit = p_pixels_per_unit;
+	if (pixel_perfect) {
+		_update_pixel_perfect();
+		update_gizmos();
+	}
+}
+
+real_t Camera3D::get_pixels_per_unit() const {
+	return pixels_per_unit;
+}
+
+void Camera3D::set_top_down_pitch(real_t p_pitch) {
+	p_pitch = CLAMP(p_pitch, 0.0, 89.9);
+	if (top_down_pitch == p_pitch) {
+		return;
+	}
+	top_down_pitch = p_pitch;
+	if (pixel_perfect) {
+		_update_pixel_perfect();
+		update_gizmos();
+	}
+}
+
+real_t Camera3D::get_top_down_pitch() const {
+	return top_down_pitch;
+}
+
 void Camera3D::set_doppler_tracking(DopplerTracking p_tracking) {
 	if (doppler_tracking == p_tracking) {
 		return;
@@ -727,6 +843,12 @@ void Camera3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_compositor"), &Camera3D::get_compositor);
 	ClassDB::bind_method(D_METHOD("set_keep_aspect_mode", "mode"), &Camera3D::set_keep_aspect_mode);
 	ClassDB::bind_method(D_METHOD("get_keep_aspect_mode"), &Camera3D::get_keep_aspect_mode);
+	ClassDB::bind_method(D_METHOD("set_pixel_perfect", "enable"), &Camera3D::set_pixel_perfect);
+	ClassDB::bind_method(D_METHOD("is_pixel_perfect"), &Camera3D::is_pixel_perfect);
+	ClassDB::bind_method(D_METHOD("set_pixels_per_unit", "pixels_per_unit"), &Camera3D::set_pixels_per_unit);
+	ClassDB::bind_method(D_METHOD("get_pixels_per_unit"), &Camera3D::get_pixels_per_unit);
+	ClassDB::bind_method(D_METHOD("set_top_down_pitch", "pitch"), &Camera3D::set_top_down_pitch);
+	ClassDB::bind_method(D_METHOD("get_top_down_pitch"), &Camera3D::get_top_down_pitch);
 	ClassDB::bind_method(D_METHOD("set_doppler_tracking", "mode"), &Camera3D::set_doppler_tracking);
 	ClassDB::bind_method(D_METHOD("get_doppler_tracking"), &Camera3D::get_doppler_tracking);
 	ClassDB::bind_method(D_METHOD("get_frustum"), &Camera3D::_get_frustum);
@@ -742,6 +864,9 @@ void Camera3D::_bind_methods() {
 	//ClassDB::bind_method(D_METHOD("_camera_make_current"),&Camera::_camera_make_current );
 
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "keep_aspect", PROPERTY_HINT_ENUM, "Keep Width,Keep Height"), "set_keep_aspect_mode", "get_keep_aspect_mode");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "pixel_perfect"), "set_pixel_perfect", "is_pixel_perfect");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "pixels_per_unit", PROPERTY_HINT_RANGE, "0.001,1024,0.001,or_greater"), "set_pixels_per_unit", "get_pixels_per_unit");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "top_down_pitch", PROPERTY_HINT_RANGE, "0,89.9,0.01,degrees"), "set_top_down_pitch", "get_top_down_pitch");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "cull_mask", PROPERTY_HINT_LAYERS_3D_RENDER), "set_cull_mask", "get_cull_mask");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "environment", PROPERTY_HINT_RESOURCE_TYPE, Environment::get_class_static()), "set_environment", "get_environment");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "attributes", PROPERTY_HINT_RESOURCE_TYPE, "CameraAttributesPractical,CameraAttributesPhysical"), "set_attributes", "get_attributes");

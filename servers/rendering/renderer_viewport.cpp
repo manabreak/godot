@@ -139,10 +139,19 @@ void RendererViewport::_configure_3d_render_buffers(Viewport *p_viewport) {
 			p_viewport->render_buffers.unref();
 		} else {
 			const float EPSILON = 0.0001;
+			const bool pixel_perfect = p_viewport->pixel_perfect && p_viewport->pixel_perfect_scale > 1;
 			float scaling_3d_scale = p_viewport->scaling_3d_scale;
 			RSE::ViewportScaling3DMode scaling_3d_mode = p_viewport->scaling_3d_mode;
 			bool upscaler_available = p_viewport->fsr_enabled;
 			RSE::ViewportScaling3DType scaling_type = RSE::scaling_3d_mode_type(scaling_3d_mode);
+
+			if (pixel_perfect) {
+				// Pixel-perfect rendering always renders at an integer fraction of the viewport
+				// size and upscales with nearest-neighbor filtering.
+				scaling_3d_mode = RSE::VIEWPORT_SCALING_3D_MODE_NEAREST;
+				scaling_type = RSE::VIEWPORT_SCALING_3D_TYPE_SPATIAL;
+				scaling_3d_scale = MIN(1.0f, 1.0f / float(p_viewport->pixel_perfect_scale));
+			}
 
 			if ((!upscaler_available || (scaling_type == RSE::VIEWPORT_SCALING_3D_TYPE_SPATIAL)) && scaling_3d_scale >= (1.0 - EPSILON) && scaling_3d_scale <= (1.0 + EPSILON)) {
 				// No 3D scaling for spatial modes? Ignore scaling mode, this just introduces overhead.
@@ -165,7 +174,7 @@ void RendererViewport::_configure_3d_render_buffers(Viewport *p_viewport) {
 				WARN_PRINT_ONCE("MetalFX temporal and FSR upscaling are not supported in the Mobile renderer. Falling back to bilinear scaling.");
 			}
 
-			RenderingServerEnums::ViewportMSAA msaa_3d = p_viewport->msaa_3d;
+			RenderingServerEnums::ViewportMSAA msaa_3d = pixel_perfect ? RSE::VIEWPORT_MSAA_DISABLED : p_viewport->msaa_3d;
 
 #ifdef RD_ENABLED
 			if (scaling_3d_mode == RSE::VIEWPORT_SCALING_3D_MODE_METALFX_TEMPORAL && !RD::get_singleton()->has_feature(RD::SUPPORTS_METALFX_TEMPORAL)) {
@@ -209,7 +218,7 @@ void RendererViewport::_configure_3d_render_buffers(Viewport *p_viewport) {
 #endif // RD_ENABLED
 
 			bool scaling_3d_is_not_bilinear = scaling_3d_mode != RSE::VIEWPORT_SCALING_3D_MODE_OFF && scaling_3d_mode != RSE::VIEWPORT_SCALING_3D_MODE_BILINEAR;
-			bool use_taa = p_viewport->use_taa;
+			bool use_taa = pixel_perfect ? false : p_viewport->use_taa;
 
 			if (scaling_3d_is_not_bilinear && scaling_3d_scale >= (1.0 + EPSILON)) {
 				// FSR, MetalFX, and nearest-neighbor scaling are not designed for downsampling.
@@ -246,8 +255,13 @@ void RendererViewport::_configure_3d_render_buffers(Viewport *p_viewport) {
 					// This prevents freezing the engine or outright crashing on lower-end GPUs.
 					target_width = p_viewport->size.width;
 					target_height = p_viewport->size.height;
-					render_width = CLAMP(target_width * scaling_3d_scale, 1, 16384);
-					render_height = CLAMP(target_height * scaling_3d_scale, 1, 16384);
+					if (pixel_perfect) {
+						render_width = CLAMP(target_width / p_viewport->pixel_perfect_scale, 1, 16384);
+						render_height = CLAMP(target_height / p_viewport->pixel_perfect_scale, 1, 16384);
+					} else {
+						render_width = CLAMP(target_width * scaling_3d_scale, 1, 16384);
+						render_height = CLAMP(target_height * scaling_3d_scale, 1, 16384);
+					}
 					break;
 				case RSE::VIEWPORT_SCALING_3D_MODE_METALFX_SPATIAL:
 				case RSE::VIEWPORT_SCALING_3D_MODE_METALFX_TEMPORAL:
@@ -299,8 +313,9 @@ void RendererViewport::_configure_3d_render_buffers(Viewport *p_viewport) {
 			rb_config.set_target_size(Size2(target_width, target_height));
 			rb_config.set_view_count(p_viewport->view_count);
 			rb_config.set_scaling_3d_mode(scaling_3d_mode);
+			rb_config.set_pixel_perfect(pixel_perfect);
 			rb_config.set_msaa_3d(msaa_3d);
-			rb_config.set_screen_space_aa(p_viewport->screen_space_aa);
+			rb_config.set_screen_space_aa(pixel_perfect ? RSE::VIEWPORT_SCREEN_SPACE_AA_DISABLED : p_viewport->screen_space_aa);
 			rb_config.set_fsr_sharpness(p_viewport->fsr_sharpness);
 			rb_config.set_texture_mipmap_bias(texture_mipmap_bias);
 			rb_config.set_anisotropic_filtering_level(p_viewport->anisotropic_filtering_level);
@@ -1121,6 +1136,20 @@ void RendererViewport::viewport_set_scaling_3d_scale(RID p_viewport, float p_sca
 	}
 
 	viewport->scaling_3d_scale = CLAMP(p_scaling_3d_scale, 0.1, 2.0);
+	_configure_3d_render_buffers(viewport);
+}
+
+void RendererViewport::viewport_set_pixel_perfect(RID p_viewport, bool p_enable, int p_scale) {
+	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
+	ERR_FAIL_NULL(viewport);
+
+	p_scale = MAX(1, p_scale);
+	if (viewport->pixel_perfect == p_enable && viewport->pixel_perfect_scale == p_scale) {
+		return;
+	}
+
+	viewport->pixel_perfect = p_enable;
+	viewport->pixel_perfect_scale = p_scale;
 	_configure_3d_render_buffers(viewport);
 }
 

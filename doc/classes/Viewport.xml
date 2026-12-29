@@ -73,6 +73,18 @@
 				[b]Note:[/b] [Window]s inside other viewports will not be listed.
 			</description>
 		</method>
+		<method name="get_3d_render_rect" qualifiers="const">
+			<return type="Rect2" />
+			<description>
+				Returns the rectangle, in viewport coordinates, where the 3D render buffer is presented. When [member pixel_perfect] is disabled, this is the full visible rectangle. When enabled, it is the centered rectangle occupied by the nearest-neighbor integer upscale of the low-resolution 3D buffer.
+			</description>
+		</method>
+		<method name="get_3d_render_size" qualifiers="const">
+			<return type="Vector2i" />
+			<description>
+				Returns the internal pixel size of the 3D render buffer after scaling (including [member pixel_perfect] and [member scaling_3d_scale]).
+			</description>
+		</method>
 		<method name="get_final_transform" qualifiers="const">
 			<return type="Transform2D" />
 			<description>
@@ -390,6 +402,13 @@
 		</member>
 		<member name="oversampling_override" type="float" setter="set_oversampling_override" getter="get_oversampling_override" default="0.0">
 			If greater than [code]0.0[/code], this value is used as the font oversampling factor, otherwise the factor is based on the viewport's scale (see also [method get_stretch_transform]).
+		</member>
+		<member name="pixel_perfect" type="bool" setter="set_pixel_perfect" getter="is_pixel_perfect" default="false">
+			If [code]true[/code], renders the 3D scene at an integer fraction of the viewport resolution (determined by [member pixel_perfect_scale]), disables 3D MSAA, TAA, and screen-space AA, and upscales the result with nearest-neighbor filtering. The upscaled image is centered in the viewport using an exact integer scale, leaving letterbox/pillarbox bars for the remainder. UI and 2D rendering remain at full viewport resolution, matching a low-resolution 3D framebuffer presented with an integer upscale.
+			[b]Note:[/b] Use with [member Camera3D.pixel_perfect] to keep the top-down orthographic projection aligned to the low-resolution render pixels.
+		</member>
+		<member name="pixel_perfect_scale" type="int" setter="set_pixel_perfect_scale" getter="get_pixel_perfect_scale" default="3">
+			The integer divisor applied to the viewport size when [member pixel_perfect] is enabled. A value of [code]3[/code] renders a 1280×720 viewport's 3D scene at 426×240 and presents it at 3× scale (1278×720, centered horizontally). Values below [code]2[/code] disable the low-resolution path.
 		</member>
 		<member name="own_world_3d" type="bool" setter="set_use_own_world_3d" getter="is_using_own_world_3d" default="false">
 			If [code]true[/code], the viewport will use a unique copy of the [World3D] defined in [member world_3d].

@@ -5126,6 +5126,70 @@ float Viewport::get_scaling_3d_scale() const {
 	return scaling_3d_scale;
 }
 
+void Viewport::set_pixel_perfect(bool p_enable) {
+	ERR_MAIN_THREAD_GUARD;
+	if (pixel_perfect == p_enable) {
+		return;
+	}
+
+	pixel_perfect = p_enable;
+	RS::get_singleton()->viewport_set_pixel_perfect(viewport, pixel_perfect, pixel_perfect_scale);
+}
+
+bool Viewport::is_pixel_perfect() const {
+	ERR_READ_THREAD_GUARD_V(false);
+	return pixel_perfect;
+}
+
+void Viewport::set_pixel_perfect_scale(int p_scale) {
+	ERR_MAIN_THREAD_GUARD;
+	p_scale = MAX(1, p_scale);
+	if (pixel_perfect_scale == p_scale) {
+		return;
+	}
+
+	pixel_perfect_scale = p_scale;
+	RS::get_singleton()->viewport_set_pixel_perfect(viewport, pixel_perfect, pixel_perfect_scale);
+}
+
+int Viewport::get_pixel_perfect_scale() const {
+	ERR_READ_THREAD_GUARD_V(1);
+	return pixel_perfect_scale;
+}
+
+Size2i Viewport::get_3d_render_size() const {
+	ERR_READ_THREAD_GUARD_V(Size2i());
+	Size2i base_size = get_visible_rect().size;
+	if (base_size.x <= 0 || base_size.y <= 0) {
+		base_size = size;
+	}
+	if (pixel_perfect) {
+		return Size2i(MAX(1, base_size.x / pixel_perfect_scale), MAX(1, base_size.y / pixel_perfect_scale));
+	}
+	if (scaling_3d_mode != SCALING_3D_MODE_BILINEAR && scaling_3d_mode != SCALING_3D_MODE_NEAREST) {
+		// Temporal/spatial upscalers keep the internal size at the scaled target size.
+		base_size = Size2i(MAX(1, int(base_size.x * scaling_3d_scale)), MAX(1, int(base_size.y * scaling_3d_scale)));
+	} else if (scaling_3d_scale < 1.0) {
+		base_size = Size2i(CLAMP(int(base_size.x * scaling_3d_scale), 1, 16384), CLAMP(int(base_size.y * scaling_3d_scale), 1, 16384));
+	}
+	return base_size;
+}
+
+Rect2 Viewport::get_3d_render_rect() const {
+	ERR_READ_THREAD_GUARD_V(Rect2());
+	Rect2 full_rect = get_visible_rect();
+	if (!pixel_perfect) {
+		return full_rect;
+	}
+	Size2i internal_size = Size2i(MAX(1, int(full_rect.size.x) / pixel_perfect_scale), MAX(1, int(full_rect.size.y) / pixel_perfect_scale));
+	Size2i target_size = Size2i(full_rect.size);
+	int scale = MIN(target_size.x / internal_size.x, target_size.y / internal_size.y);
+	scale = MAX(1, scale);
+	Size2i present_size = (internal_size * scale).min(target_size);
+	Point2i offset((target_size.x - present_size.x) / 2, (target_size.y - present_size.y) / 2);
+	return Rect2(full_rect.position + offset, present_size);
+}
+
 void Viewport::set_fsr_sharpness(float p_fsr_sharpness) {
 	ERR_MAIN_THREAD_GUARD;
 	if (fsr_sharpness == p_fsr_sharpness) {
@@ -5377,6 +5441,13 @@ void Viewport::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_scaling_3d_scale", "scale"), &Viewport::set_scaling_3d_scale);
 	ClassDB::bind_method(D_METHOD("get_scaling_3d_scale"), &Viewport::get_scaling_3d_scale);
 
+	ClassDB::bind_method(D_METHOD("set_pixel_perfect", "enable"), &Viewport::set_pixel_perfect);
+	ClassDB::bind_method(D_METHOD("is_pixel_perfect"), &Viewport::is_pixel_perfect);
+	ClassDB::bind_method(D_METHOD("set_pixel_perfect_scale", "scale"), &Viewport::set_pixel_perfect_scale);
+	ClassDB::bind_method(D_METHOD("get_pixel_perfect_scale"), &Viewport::get_pixel_perfect_scale);
+	ClassDB::bind_method(D_METHOD("get_3d_render_size"), &Viewport::get_3d_render_size);
+	ClassDB::bind_method(D_METHOD("get_3d_render_rect"), &Viewport::get_3d_render_rect);
+
 	ClassDB::bind_method(D_METHOD("set_fsr_sharpness", "fsr_sharpness"), &Viewport::set_fsr_sharpness);
 	ClassDB::bind_method(D_METHOD("get_fsr_sharpness"), &Viewport::get_fsr_sharpness);
 
@@ -5422,6 +5493,8 @@ void Viewport::_bind_methods() {
 	ADD_GROUP("Scaling 3D", "");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "scaling_3d_mode", PROPERTY_HINT_ENUM, "Nearest (Fastest):5,Bilinear (Fastest):0,FSR 1.0 (Fast):1,FSR 2.2 (Slow):2,MetalFX (Spatial - Fast):3,MetalFX (Temporal - Slow):4"), "set_scaling_3d_mode", "get_scaling_3d_mode");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "scaling_3d_scale", PROPERTY_HINT_RANGE, "0.1,2.0,0.0001"), "set_scaling_3d_scale", "get_scaling_3d_scale");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "pixel_perfect"), "set_pixel_perfect", "is_pixel_perfect");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "pixel_perfect_scale", PROPERTY_HINT_RANGE, "1,16,1,or_greater"), "set_pixel_perfect_scale", "get_pixel_perfect_scale");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "texture_mipmap_bias", PROPERTY_HINT_RANGE, "-2,2,0.001"), "set_texture_mipmap_bias", "get_texture_mipmap_bias");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "anisotropic_filtering_level", PROPERTY_HINT_ENUM, String::utf8("Disabled (Fastest),2× (Faster),4× (Fast),8× (Average),16x (Slow)")), "set_anisotropic_filtering_level", "get_anisotropic_filtering_level");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "fsr_sharpness", PROPERTY_HINT_RANGE, "0,2,0.01"), "set_fsr_sharpness", "get_fsr_sharpness");

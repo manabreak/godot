@@ -484,8 +484,10 @@ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const Rende
 
 	bool use_fxaa = rb->get_screen_space_aa() == RSE::VIEWPORT_SCREEN_SPACE_AA_FXAA;
 	bool use_smaa = smaa && rb->get_screen_space_aa() == RSE::VIEWPORT_SCREEN_SPACE_AA_SMAA;
-	// If doing bilinear or nearest scaling + FXAA / SMAA, the framebuffer must be scaled in a framebuffer copy after AA is applied.
-	bool using_scaling_pass = spatial_upscaler || ((use_fxaa || use_smaa) && (scale_mode == RSE::VIEWPORT_SCALING_3D_MODE_BILINEAR || scale_mode == RSE::VIEWPORT_SCALING_3D_MODE_NEAREST));
+	bool pixel_perfect = rb->get_pixel_perfect();
+	// If doing bilinear or nearest scaling + FXAA / SMAA, or pixel-perfect integer scaling,
+	// the framebuffer must be scaled in a framebuffer copy after AA/tonemapping is applied.
+	bool using_scaling_pass = spatial_upscaler || (pixel_perfect && scale_mode == RSE::VIEWPORT_SCALING_3D_MODE_NEAREST) || ((use_fxaa || use_smaa) && (scale_mode == RSE::VIEWPORT_SCALING_3D_MODE_BILINEAR || scale_mode == RSE::VIEWPORT_SCALING_3D_MODE_NEAREST));
 
 	RID render_target = rb->get_render_target();
 	RID color_texture = use_upscaled_texture ? rb->get_upscaled_texture() : rb->get_internal_texture();
@@ -884,7 +886,18 @@ void RendererSceneRenderRD::_render_buffers_post_process_and_tonemap(const Rende
 			pass.color_attachments.push_back(0);
 
 			RID dest_fb = FramebufferCacheRD::get_singleton()->get_cache_multipass(Vector<RID>{ dest_texture }, Vector<RD::FramebufferPass>{ pass }, rb->get_view_count());
-			copy_effects->copy_to_fb_rect(source_texture, dest_fb, Rect2i(Point2i(), rb->get_target_size()), false, false, false, false, RID(), rb->get_view_count() > 1, false, false, false, Rect2(), 1.0, scale_mode != RSE::VIEWPORT_SCALING_3D_MODE_NEAREST);
+			Rect2i dest_rect(Point2i(), rb->get_target_size());
+			if (pixel_perfect) {
+				const Size2i internal_size = rb->get_internal_size();
+				const Size2i target_size = rb->get_target_size();
+				if (internal_size.x > 0 && internal_size.y > 0) {
+					int scale = MAX(1, MIN(target_size.x / internal_size.x, target_size.y / internal_size.y));
+					Size2i present_size = (internal_size * scale).min(target_size);
+					Point2i offset((target_size.x - present_size.x) / 2, (target_size.y - present_size.y) / 2);
+					dest_rect = Rect2i(offset, present_size);
+				}
+			}
+			copy_effects->copy_to_fb_rect(source_texture, dest_fb, dest_rect, false, false, false, false, RID(), rb->get_view_count() > 1, false, false, false, Rect2(), 1.0, scale_mode != RSE::VIEWPORT_SCALING_3D_MODE_NEAREST);
 		}
 
 		if (dest_is_msaa_2d) {

@@ -44,6 +44,7 @@ public:
 	Size2i internal_size; // Size of the buffer we render 3D content to.
 	Size2i target_size; // Size of our output buffer (render target).
 	RSE::ViewportScaling3DMode scaling_3d_mode = RSE::VIEWPORT_SCALING_3D_MODE_OFF;
+	bool pixel_perfect = false;
 	//float fsr_sharpness = 0.2f;
 	//RSE::ViewportScreenSpaceAA screen_space_aa = RSE::VIEWPORT_SCREEN_SPACE_AA_DISABLED;
 	//bool use_taa = false;
